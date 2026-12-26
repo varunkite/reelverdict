@@ -1,0 +1,6 @@
+model/*
+!model/.gitkeep
+reviews.db
+__pycache__/
+
+venv/

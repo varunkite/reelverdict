@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reel Verdict</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9edf3;--ink:#17203a;--card:#fff;--good:#0f7a4f;--bad:#b3293b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",sans-serif}
+main{max-width:980px;margin:auto;padding:24px}
+h1{font-size:2.6rem;margin:0}
+#wall{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px;margin:24px 0}
+.movie{border:0;background:none;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.poster{aspect-ratio:2/3;display:flex;align-items:flex-end;padding:14px;color:#fff;font-size:1.8rem;font-weight:800;line-height:1.05;background-size:cover;background-position:center;background-origin:border-box;border:5px solid transparent}
+.movie[aria-pressed=true] .poster{border-color:var(--ink)}
+.movie small{display:block}
+#panel{background:var(--card);padding:22px;border-radius:6px}
+textarea{width:100%;min-height:110px;font:inherit;padding:10px}
+#send{font:inherit;font-weight:600;background:var(--ink);color:#fff;border:0;padding:10px 20px;cursor:pointer}
+#send:disabled{opacity:.6}
+#result{font-size:1.3rem;font-weight:800;min-height:2em}
+li{margin-bottom:10px}
+.POSITIVE{color:var(--good)} .NEGATIVE{color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Reel Verdict</h1>
+  <p>Pick a film and write what you thought. A fine-tuned BERT model decides whether your review is positive or negative.</p>
+  <div id="wall"></div>
+  <section id="panel" hidden>
+    <h2 id="title"></h2>
+    <label for="text">Your review</label>
+    <textarea id="text" maxlength="5000"></textarea>
+    <button id="send">Post review</button>
+    <p id="result" aria-live="polite"></p>
+    <ul id="list"></ul>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let current = null;
+const el = (tag, text, cls) => {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+};
+async function api(url, options) {
+  const r = await fetch(url, options);
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function loadWall() {
+  const movies = await api("/api/movies");
+  $("wall").replaceChildren(...movies.map(m => {
+    const b = el("button", "", "movie");
+    b.setAttribute("aria-pressed", m.id === current);
+    const p = el("div", m.poster ? "" : m.title, "poster");
+    p.style.backgroundColor = m.color;
+    if (m.poster) p.style.backgroundImage = `url(${m.poster})`;
+    const score = m.score === null ? "No reviews yet" : `${m.score}% positive (${m.total})`;
+    b.append(p, el("strong", m.title), el("small", m.genre), el("small", score));
+    b.onclick = () => select(m);
+    return b;
+  }));
+}
+async function loadReviews() {
+  const id = current;
+  const rows = await api(`/api/movies/${id}/reviews`);
+  if (id !== current) return;
+  $("list").replaceChildren(...rows.map(r => {
+    const li = el("li", r.text + " ");
+    li.append(el("strong", `${r.label.toLowerCase()} ${(r.confidence * 100).toFixed(1)}%`, r.label));
+    return li;
+  }));
+}
+function select(m) {
+  current = m.id;
+  $("panel").hidden = false;
+  $("title").textContent = m.title;
+  $("result").textContent = "";
+  $("text").value = "";
+  $("list").replaceChildren();
+  loadWall();
+  loadReviews();
+}
+$("send").onclick = async () => {
+  const text = $("text").value.trim();
+  const out = $("result");
+  out.className = "";
+  if (text.length < 3) { out.textContent = "Write a few words first."; return; }
+  $("send").disabled = true;
+  out.textContent = "Reading your review…";
+  try {
+    const id = current;
+    const r = await api(`/api/movies/${id}/reviews`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text})
+    });
+    if (id === current) {
+      out.className = r.label;
+      out.textContent = `${r.label === "POSITIVE" ? "Positive" : "Negative"} review, ${(r.confidence * 100).toFixed(1)}% confidence`;
+      $("text").value = "";
+      await loadReviews();
+    }
+    await loadWall();
+  } catch (e) {
+    out.textContent = "The review couldn't be posted. Check that the server is running and try again.";
+  } finally {
+    $("send").disabled = false;
+  }
+};
+loadWall();
+</script>
+</body>
+</html>

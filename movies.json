@@ -1,0 +1,6 @@
+[
+ {"id": "last-signal", "title": "The Last Signal", "genre": "Science fiction", "color": "#1f4e79"},
+ {"id": "monsoon-letters", "title": "Monsoon Letters", "genre": "Romance", "color": "#0f6b5c"},
+ {"id": "night-shift", "title": "Night Shift", "genre": "Thriller", "color": "#5b2a6e"},
+ {"id": "paper-kites", "title": "Paper Kites", "genre": "Family drama", "color": "#a8481f"}
+]
